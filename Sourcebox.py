@@ -37,6 +37,7 @@ from sourcebox.bridges.server_plugin import (
 )
 from sourcebox.cursor import CursorRenderer
 from sourcebox.demo_watcher import DemoWatcher
+from sourcebox.pull_gate import PullGate, demo_pull_step
 from sourcebox.diagnostics import configure_runtime_diagnostics
 from sourcebox.install_manifest import start_cleanup_guard
 from sourcebox.raycast import RayCaster
@@ -409,6 +410,7 @@ def main():
 
     demo_watcher = DemoWatcher(main_script=os.path.abspath(__file__))
     demo_watcher.start()
+    pull_gate = PullGate()
     last_demo_playing = False
 
     clock = pygame.time.Clock()
@@ -422,12 +424,17 @@ def main():
             dt = clock.tick(60) / 1000.0
             dt = min(dt, 0.1)
 
-            # hold the cone scene (PULL) when a demo starts or stops in-game
-            demo_playing = demo_watcher.demo_playing
-            if demo_playing != last_demo_playing:
-                last_demo_playing = demo_playing
-                if current_scene == "cone":
-                    cone_scene.set_pull(demo_playing)
+            # hold the cone scene (PULL) while a demo plays, letting go a moment after it
+            # closes (sourcebox/pull_gate.py); nothing happens until the scene is ready
+            demo_playing = pull_gate.update(demo_watcher.demo_playing)
+            last_demo_playing, new_pull = demo_pull_step(
+                current_scene == "cone",
+                cone_scene.pull_ready,
+                demo_playing,
+                last_demo_playing,
+            )
+            if new_pull is not None:
+                cone_scene.set_pull(new_pull)
 
             mouse_pos = pygame.mouse.get_pos()
 
@@ -524,8 +531,8 @@ def main():
 
                                 current_scene = "cone"
                                 sound_manager.play_music(loops=-1, volume=0.3, start=1.0)
-                                if demo_watcher.demo_playing:
-                                    cone_scene.set_pull(True)
+                                # let the demo trigger fire once the scene is ready
+                                last_demo_playing = False
 
                             elif clicked_obj and clicked_obj.type == "cube":
                                 sound_manager.play_sound('cube_click')

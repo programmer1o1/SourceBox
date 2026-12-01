@@ -377,10 +377,21 @@ class ConeScene(ConeRendererMixin):
     def handle_event(self, event):
         pass
 
+    @property
+    def pull_ready(self):
+        """True once the "L O C A T E D ... [INTERLOPE.DME]" text has appeared.
+
+        That text is drawn when the loading effect ends (see draw_coordinate_display),
+        and PULL does nothing until then, whether it comes from the P key or a demo.
+        """
+        return not self.loading_effect_active
+
     def toggle_pull(self):
         self.set_pull(not self.pull_active)
 
     def set_pull(self, active):
+        if active and not self.pull_ready:
+            return
         if active == self.pull_active:
             return
         self.pull_active = active

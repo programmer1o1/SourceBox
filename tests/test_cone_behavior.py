@@ -97,6 +97,7 @@ class PullModeTests(unittest.TestCase):
             scene = cone_scene.ConeScene()
         scene.sound_manager = sounds
         scene.pull_active = False
+        scene.loading_effect_active = False  # the normal state once the scene has loaded
         return scene, sounds
 
     def test_toggle_on_clicks_and_stops_music(self):
@@ -121,6 +122,37 @@ class PullModeTests(unittest.TestCase):
         sounds.stop_music.assert_called_once()
         scene.set_pull(False)
         scene.set_pull(False)
+        sounds.play_music.assert_called_once()
+
+    def test_pull_does_nothing_until_the_interlope_text_appears(self):
+        scene, sounds = self._scene()
+        scene.loading_effect_active = True  # the L O C A T E D text is not drawn yet
+        self.assertFalse(scene.pull_ready)
+
+        scene.set_pull(True)   # what a demo does
+        scene.toggle_pull()    # what the P key does
+        self.assertFalse(scene.pull_active)
+        sounds.play_sound.assert_not_called()
+        sounds.stop_music.assert_not_called()
+
+    def test_pull_works_once_the_text_has_appeared(self):
+        scene, sounds = self._scene()
+        scene.loading_effect_active = True
+        scene.toggle_pull()
+        self.assertFalse(scene.pull_active)
+
+        scene.loading_effect_active = False  # loading effect ended, text is on screen
+        self.assertTrue(scene.pull_ready)
+        scene.toggle_pull()
+        self.assertTrue(scene.pull_active)
+        sounds.stop_music.assert_called_once()
+
+    def test_turning_pull_off_is_never_blocked(self):
+        scene, sounds = self._scene()
+        scene.pull_active = True
+        scene.loading_effect_active = True
+        scene.set_pull(False)
+        self.assertFalse(scene.pull_active)
         sounds.play_music.assert_called_once()
 
 

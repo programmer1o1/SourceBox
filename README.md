@@ -23,7 +23,7 @@ An application with Source Engine integration through VScript and Garry's Mod Lu
 ## Features
 - **Python Bridge**: Spawn props directly from SourceBox into your game
 - **Multi-game Support**: Works across most Source Engine games
-- **Voidside PULL Mode**: Press **P** in the Voidside scene to hold the current target, silence the music, and show "P U L L". It also triggers automatically while a demo is playing in a Source game
+- **Voidside PULL Mode**: Press **P** in the Voidside scene to hold the current target, silence the music, and show "P U L L". It also triggers automatically while a demo is playing in a Source game, and holds for a moment after the demo closes. PULL, whether from the **P** key or a demo, does nothing until the loading screen ends and the `L O C A T E D … [INTERLOPE.DME]` text appears
 
 ### VScript Features (TF2 Branch Source Engine Games)
 - **Picker (Aimbot)**: Advanced targeting system with priority targeting (Players → Props)
