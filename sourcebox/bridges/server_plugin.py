@@ -65,6 +65,16 @@ def started_insecure(cmdline):
     return any(str(arg).lower() == "-insecure" for arg in (cmdline or ()))
 
 
+def is_windows_install(game_dir):
+    """True if this game folder belongs to the Windows build of the game.
+
+    The plugin is a Windows DLL. The Windows depot has hl2.exe in the folder that
+    holds the game directory; a Linux-native install has hl2_linux instead, which
+    could never load the plugin, so it must not be offered one.
+    """
+    return os.path.isfile(os.path.join(os.path.dirname(game_dir), "hl2.exe"))
+
+
 def find_game_directory(game_name, search_roots):
     """The `<root>/<game_dir>` folder holding gameinfo.txt, or None.
 
@@ -88,7 +98,7 @@ def installed_stock_games(libraries):
     for name in STOCK_GAMES:
         roots = [os.path.join(library, "steamapps", "common") for library in libraries]
         game_dir = find_game_directory(name, roots)
-        if game_dir:
+        if game_dir and is_windows_install(game_dir):
             found[name] = game_dir
     return found
 
@@ -162,7 +172,7 @@ def detect_running_game(manifest=None, libraries=None):
             exe = proc.info.get("exe") or ""
             roots = [proc.info.get("cwd"), os.path.dirname(exe) if exe else None] + library_roots
             game_dir = find_game_directory(game_name, roots)
-            if game_dir:
+            if game_dir and is_windows_install(game_dir):
                 print(f"  [found] {game_name} (server plugin)")
                 bridge = ServerPluginBridge(game_name, game_dir, manifest=manifest)
                 bridge.insecure = started_insecure(proc.info.get("cmdline"))
@@ -234,10 +244,12 @@ class ServerPluginBridge:
                 dll = handle.read()
             dll_target = os.path.join(self.addons_dir, DLL_NAME)
             if not manifest.write_new_bytes(dll_target, dll):
-                # something is already there: ours from a crashed run is cleaned up at
-                # startup, so this is a file the user put there. Leave it alone.
-                print(f"  [error] {dll_target} already exists and is not SourceBox's")
-                return False
+                # Something is already there. If it is exactly our DLL, an earlier run
+                # could not delete it (Windows locks a DLL the game has loaded), so take
+                # it over. Anything else is the user's file: leave it alone.
+                if not manifest.adopt_identical(dll_target, dll):
+                    print(f"  [error] {dll_target} already exists and is not SourceBox's")
+                    return False
             manifest.write_text(
                 os.path.join(self.addons_dir, KEY_NAME),
                 f"{self.token}\n{self.port}\n",

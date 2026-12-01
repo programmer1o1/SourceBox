@@ -84,8 +84,10 @@ class GameDetectionTests(unittest.TestCase):
             common = Path(temp, "steamapps", "common")
             (common / "Half-Life 2" / "episodic").mkdir(parents=True)
             (common / "Half-Life 2" / "episodic" / "gameinfo.txt").write_text("x")
+            (common / "Half-Life 2" / "hl2.exe").write_text("x")
             (common / "Portal" / "portal").mkdir(parents=True)
             (common / "Portal" / "portal" / "gameinfo.txt").write_text("x")
+            (common / "Portal" / "hl2.exe").write_text("x")
 
             found = installed_stock_games([temp])
             self.assertEqual(
@@ -226,6 +228,7 @@ class PrepareTests(unittest.TestCase):
         for folder, game_dir in games:
             (common / folder / game_dir).mkdir(parents=True)
             (common / folder / game_dir / "gameinfo.txt").write_text("x")
+            (common / folder / "hl2.exe").write_text("x")  # the Windows build of the game
 
     def test_installs_into_every_stock_game_and_undo_removes_it_all(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -253,6 +256,15 @@ class PrepareTests(unittest.TestCase):
             for bridge in prepared:
                 self.assertFalse(Path(bridge.addons_dir).exists())
 
+    def test_linux_native_installs_are_skipped(self):
+        # a Linux depot has hl2_linux, not hl2.exe: it could never load a Windows DLL
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_library(root / "lib", [("Half-Life 2", "hl2")])
+            (root / "lib" / "steamapps" / "common" / "Half-Life 2" / "hl2.exe").unlink()
+            (root / "lib" / "steamapps" / "common" / "Half-Life 2" / "hl2_linux").write_text("x")
+            self.assertEqual(server_plugin.installed_stock_games([str(root / "lib")]), {})
+
     def test_no_stock_games_means_nothing_installed(self):
         with tempfile.TemporaryDirectory() as temp:
             self.assertEqual(
@@ -261,6 +273,73 @@ class PrepareTests(unittest.TestCase):
                 ),
                 [],
             )
+
+
+class LockedDllTests(unittest.TestCase):
+    """Windows cannot delete a DLL a running game has loaded."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.game = self.root / "game" / "hl2"
+        self.game.mkdir(parents=True)
+        self.dll = self.root / "plugin.dll"
+        self.dll.write_bytes(b"MZ-test")
+        self.target = self.game / "addons" / "sourcebox_plugin.dll"
+
+    def bridge(self, manifest):
+        return ServerPluginBridge("Half-Life 2", str(self.game), manifest=manifest,
+                                  dll_path=str(self.dll))
+
+    def lock_the_dll(self):
+        from unittest import mock
+
+        real = os.remove
+
+        def remove(path, *args, **kwargs):
+            if str(path) == str(self.target):
+                raise PermissionError(32, "being used by another process")
+            return real(path, *args, **kwargs)
+
+        return mock.patch("sourcebox.install_manifest.os.remove", remove)
+
+    def test_a_locked_dll_stays_recorded_and_is_removed_by_the_next_start(self):
+        first = InstallManifest(self.root / "state")
+        self.assertTrue(self.bridge(first).install())
+        with self.lock_the_dll():
+            done = first.undo()
+        self.assertTrue(any(str(label).startswith("failed") for label, _ in done))
+        self.assertTrue(self.target.exists(), "the game still holds it")
+        self.assertTrue(Path(first.path).exists(), "the failure is remembered")
+        self.assertFalse((self.game / "addons" / "sourcebox_plugin.key").exists())
+
+        second = InstallManifest(self.root / "state")  # the next SourceBox start
+        second.undo_leftovers()
+        self.assertFalse(self.target.exists())
+        self.assertFalse((self.game / "addons").exists())
+        self.assertFalse(Path(second.path).exists())
+
+    def test_installing_again_while_still_locked_adopts_the_old_dll(self):
+        first = InstallManifest(self.root / "state")
+        self.assertTrue(self.bridge(first).install())
+        with self.lock_the_dll():
+            first.undo()
+            second = InstallManifest(self.root / "state")
+            second.undo_leftovers()  # still locked: fails again, stays recorded
+            again = self.bridge(second)
+            self.assertTrue(again.install(), "our own leftover DLL must not block a reinstall")
+        self.assertTrue((self.game / "addons" / "sourcebox_plugin.vdf").exists())
+
+        second.undo()  # the game has quit by now
+        self.assertFalse((self.game / "addons").exists())
+
+    def test_a_different_file_at_the_same_path_is_still_refused(self):
+        self.target.parent.mkdir()
+        self.target.write_bytes(b"someone elses plugin")
+        manifest = InstallManifest(self.root / "state")
+        self.assertFalse(self.bridge(manifest).install())
+        self.assertEqual(self.target.read_bytes(), b"someone elses plugin")
 
 
 class ManagerWiringTests(unittest.TestCase):

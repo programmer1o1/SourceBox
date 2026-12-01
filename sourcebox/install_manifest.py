@@ -133,6 +133,26 @@ class InstallManifest:
             self._save()
             return True
 
+    def adopt_identical(self, path, data):
+        """Take over a file that is already on disk if it is exactly `data`.
+
+        Used when an earlier run could not delete a file (Windows will not delete a
+        DLL a running game has loaded): the file is ours, so record it for removal
+        instead of refusing to install. Returns False if the file is different.
+        """
+        path = os.path.abspath(path)
+        with self._lock:
+            try:
+                with open(path, "rb") as handle:
+                    if handle.read() != data:
+                        return False
+            except OSError:
+                return False
+            if path not in self.files:
+                self.files[path] = {"kind": "created", "sha256": _sha256(data), "backup": None}
+                self._save()
+            return True
+
     # ------------------------------------------------------------ undo
 
     def undo(self):
@@ -165,19 +185,39 @@ class InstallManifest:
                 except OSError as error:
                     done.append((f"failed: {error}", path))
 
+            # Anything that could not be deleted stays recorded, so the next start
+            # retries it (a game may have it locked). Folders stay only while one of
+            # those files is still inside; others are not ours to track.
+            stuck = {
+                path: entry
+                for path, entry in self.files.items()
+                if any(
+                    isinstance(label, str) and label.startswith("failed") and p == path
+                    for label, p in done
+                )
+            }
             for folder in reversed(self.dirs):
                 try:
                     os.rmdir(folder)  # only succeeds when empty
                     done.append(("removed folder", folder))
                 except OSError:
                     pass
+            kept_dirs = [
+                folder
+                for folder in self.dirs
+                if os.path.isdir(folder)
+                and any(p == folder or p.startswith(folder + os.sep) for p in stuck)
+            ]
 
-            self.files = {}
-            self.dirs = []
-            try:
-                os.remove(self.path)
-            except OSError:
-                pass
+            self.files = stuck
+            self.dirs = kept_dirs
+            if stuck:
+                self._save()
+            else:
+                try:
+                    os.remove(self.path)
+                except OSError:
+                    pass
             try:
                 os.rmdir(self.backup_dir)
             except OSError:
