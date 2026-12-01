@@ -11,6 +11,8 @@ class BridgeManager:
         source_bridge_class=None,
         gmod_bridge_class=None,
         *,
+        plugin_detector=None,
+        plugin_preparer=None,
         platform_name="",
         windows_api_available=False,
         manifest=None,
@@ -21,6 +23,9 @@ class BridgeManager:
         self.windows_api_available = windows_api_available
         self.source = None
         self.gmod = None
+        self.plugin_detector = plugin_detector
+        self.plugin_preparer = plugin_preparer
+        self.plugin = None
         self.status = "not_initialized"
         self.diagnostic_message = ""
         self.manifest = manifest
@@ -35,7 +40,15 @@ class BridgeManager:
             print("\n[cleanup] removing files left by an earlier SourceBox")
             install_manifest.report(leftovers)
 
-        if self.source_bridge_class:
+        # A stock game (HL2, Portal...) that is actually running takes priority: the
+        # VScript bridge does not know these games and would otherwise fall back to
+        # whichever other game happens to be installed.
+        if self.plugin_detector:
+            self._initialize_server_plugin()
+
+        if self.plugin:
+            pass
+        elif self.source_bridge_class:
             try:
                 self.source = self.source_bridge_class()
                 if self.source and self.source.active_game:
@@ -45,7 +58,7 @@ class BridgeManager:
                 print(f"Bridge initialization error: {error}")
                 self.source = None
 
-        if self.gmod_bridge_class and (
+        if not self.plugin and self.gmod_bridge_class and (
             not self.source or not self.source.active_game
         ):
             try:
@@ -57,6 +70,9 @@ class BridgeManager:
                 print(f"GMod bridge initialization error: {error}")
                 self.gmod = None
 
+        if not self.plugin and self.plugin_preparer:
+            self._prepare_server_plugins()
+
         self._track_runtime_files()
 
         if self.status != "connected":
@@ -64,6 +80,49 @@ class BridgeManager:
             self.diagnostic_message = self._no_game_guidance()
             print(f"\n[bridge] {self.diagnostic_message}")
         return self
+
+    def _initialize_server_plugin(self):
+        """Stock HL2/Portal: no VScript, so use the native server plugin."""
+        try:
+            plugin = self.plugin_detector()
+            if plugin and plugin.install():
+                self.plugin = plugin
+                self.status = "connected"
+                plugin.connect()  # succeeds right away if the game already loaded it
+                self._print_plugin_setup(plugin)
+        except Exception as error:
+            print(f"Server plugin initialization error: {error}")
+            self.plugin = None
+
+    def _prepare_server_plugins(self):
+        """No stock game is running yet: install ahead of the game launching."""
+        try:
+            prepared = self.plugin_preparer()
+        except Exception as error:
+            print(f"Server plugin preparation error: {error}")
+            return
+        if not prepared:
+            return
+        self.plugin = prepared[0]  # all share one port and token, so any one will do
+        print("\n" + "=" * 70)
+        print("SERVER PLUGIN READY - STOCK HALF-LIFE 2 / PORTAL")
+        print("=" * 70)
+        print("\n[installed for] " + ", ".join(bridge.active_game for bridge in prepared))
+        print("\n[usage] launch the game now; it loads the plugin on its first map.")
+        print("        If it is already running, restart it once.")
+        print("=" * 70 + "\n")
+
+    @staticmethod
+    def _print_plugin_setup(plugin):
+        print("\n" + "=" * 70)
+        print("SETUP COMPLETE - SOURCE ENGINE (SERVER PLUGIN)")
+        print("=" * 70)
+        print(f"\n[game] {plugin.active_game}")
+        print("\n[features]")
+        print("  python bridge - spawn the cube from sourcebox (needs sv_cheats, set for you)")
+        print("\n[usage] the game was already running, so restart it once: it loads the")
+        print("        plugin only while it starts (then load a map)")
+        print("=" * 70 + "\n")
 
     def _no_game_guidance(self):
         if self.platform_name == "Darwin":
@@ -193,6 +252,12 @@ class BridgeManager:
 
     def spawn_default_cube(self):
         model = "props/srcbox/srcbox.mdl"
+        if self.plugin and (self.plugin.is_connected() or self.plugin.connect(timeout=0.3)):
+            try:
+                self.plugin.spawn(model, 200)
+            except Exception as error:
+                print(f"Server plugin spawn error: {error}")
+            return
         if self.source and self.source.active_game:
             try:
                 self.source.spawn(model, 200)
@@ -214,6 +279,13 @@ class BridgeManager:
                 print(f"GMod bridge spawn error: {error}")
             return
 
+        if self.plugin:
+            try:
+                self.plugin.spawn(model, 200)
+            except Exception as error:
+                print(f"Server plugin spawn error: {error}")
+            return
+
         print(f"[bridge] Cube spawn skipped: {self.diagnostic_message}")
 
     def _track_runtime_files(self):
@@ -230,6 +302,12 @@ class BridgeManager:
         if self.source and getattr(self.source, "active_game", None):
             try:
                 self.source.stop()
+            except Exception:
+                pass
+
+        if self.plugin:
+            try:
+                self.plugin.stop()
             except Exception:
                 pass
 

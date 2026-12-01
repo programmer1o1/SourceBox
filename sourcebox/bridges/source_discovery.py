@@ -1,6 +1,7 @@
 """Source Engine game and sourcemod discovery."""
 
 import os
+import re
 import traceback
 
 import psutil
@@ -13,6 +14,16 @@ from sourcebox.bridges.modern_vscript import (
     strata_shadowed_hooks,
 )
 from sourcebox.steam import command_mentions_executable, steam_library_from_process_info
+
+
+def mentions_game_dir(cmdline_str, game_dir):
+    """True if game_dir appears as its own word, not inside another one.
+
+    A plain substring test made "tf" match any launcher line containing e.g.
+    "waitforexitandrun", so Portal was mistaken for Team Fortress 2.
+    """
+    pattern = r"(?<![a-z0-9])" + re.escape(game_dir.lower()) + r"(?![a-z0-9])"
+    return re.search(pattern, cmdline_str.lower()) is not None
 
 
 class SourceGameDiscoveryMixin:
@@ -40,7 +51,7 @@ class SourceGameDiscoveryMixin:
                     )
                     if process_matches:
                         if game_info['cmdline_contains'].lower() in cmdline_str or \
-                           game_info['game_dir'] in cmdline_str:
+                           mentions_game_dir(cmdline_str, game_info['game_dir']):
                             library = steam_library_from_process_info(proc.info)
                             if library:
                                 self._log(f"detected running game library: {library}")
@@ -410,7 +421,7 @@ class SourceGameDiscoveryMixin:
                         )
                         if process_matches:
                             if game_info['cmdline_contains'].lower() in cmdline_str.lower() or \
-                            game_info['game_dir'] in cmdline_str.lower():
+                            mentions_game_dir(cmdline_str, game_info['game_dir']):
                                 running_game = game_name
                                 self._running_exe = proc.info.get('exe')
                                 self._running_game_cwd = proc.info.get('cwd')

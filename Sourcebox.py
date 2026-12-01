@@ -31,6 +31,10 @@ from cone_scene import ConeScene
 from rendering_helpers import PIL_AVAILABLE, pil_load_image_rgba
 from sourcebox.audio import SoundManager
 from sourcebox.bridges import BridgeManager
+from sourcebox.bridges.server_plugin import (
+    detect_running_game as detect_stock_game_plugin,
+    prepare_installed_games as prepare_stock_game_plugins,
+)
 from sourcebox.cursor import CursorRenderer
 from sourcebox.demo_watcher import DemoWatcher
 from sourcebox.diagnostics import configure_runtime_diagnostics
@@ -355,6 +359,8 @@ def main():
     bridge_manager = BridgeManager(
         SourceBridge if BRIDGE_AVAILABLE else None,
         GModBridge if GMOD_BRIDGE_AVAILABLE else None,
+        plugin_detector=detect_stock_game_plugin,
+        plugin_preparer=prepare_stock_game_plugins,
         platform_name=OPERATING_SYSTEM,
         windows_api_available=WINDOWS_API_AVAILABLE,
     ).initialize()

@@ -51,6 +51,15 @@ An application with Source Engine integration through VScript and Garry's Mod Lu
 | Half-Life 2: Deathmatch | ✅ | ✅ | ✅ | ✅ | AWP Quit only for CS:S |
 | Half-Life 1 Source: Deathmatch | ✅ | ✅ | ✅ | ✅ | AWP Quit only for CS:S |
 
+### Server Plugin Support (No VScript)
+| Game | Spawn | Notes |
+|------|-------|-------|
+| Half-Life 2, Episode One/Two, Lost Coast | ✅ | Launch the game after SourceBox; the plugin loads when the first map starts. No `-insecure` needed |
+| Portal | ✅ | Same; spawning turns on `sv_cheats` |
+
+SourceBox installs a small native plugin (Windows 32-bit DLL, works under CrossOver) and removes it when it closes.
+Rebuild it with `plugin/build.sh` (needs mingw-w64).
+
 ### Mapbase Support (Enhanced VScript)
 | Game/Mod | VScript | Picker | Auto-Spawn | Notes |
 |----------|---------|--------|------------|-------|
