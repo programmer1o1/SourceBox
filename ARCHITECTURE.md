@@ -28,6 +28,16 @@ commands and PyInstaller builds. It owns the application loop and scene switchin
   `ems/` files, the rest through a re-included `sourcebox_command.nut`, because
   their scripts cannot read files. Strata games are found by `scriptsystem.dll`
   beside a `bin/win64` launcher.
+- `sourcebox/bridges/server_plugin.py` handles stock Half-Life 2, Episodes, Lost Coast
+  and Portal, which have no VScript. It installs `sourcebox_plugin.dll` (source in
+  `plugin/`, built by `plugin/build.sh` with i686 mingw-w64 into
+  `bridge_scripts/server_plugin/`) as `<game>/addons/`, plus a key file holding a
+  random token. The engine loads it from `addons/sourcebox_plugin.vdf` when a map
+  starts (`plugin_load` is a no-op in these Steam builds; if a game ignores the
+  unsigned plugin, launching it with `-insecure` is the fallback); the plugin listens on 127.0.0.1 and runs console commands from a connection that
+  begins with `AUTH <token>`. The plugin does not use the Source SDK: it declares
+  `IServerPluginCallbacks` (versions 001-003) and calls `IVEngineServer::ServerCommand`
+  (vtable slot 36) by hand, so rebuild and recheck both if Valve changes them.
 - `sourcebox/rendering/main_scene.py` contains main-menu geometry, camera, and
   lighting. Its values are fitted to the reference render; the menu lights itself
   with `GL_LIGHT1` and leaves `GL_LIGHT0` as Voidside expects to inherit it.
