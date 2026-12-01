@@ -1,3 +1,3 @@
 """Internal modules for the SourceBox application."""
 
-__version__ = "4.0.1"
+__version__ = "4.1.0"

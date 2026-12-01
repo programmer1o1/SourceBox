@@ -16,7 +16,7 @@ An application with Source Engine integration through VScript and Garry's Mod Lu
 
 > [!NOTE]
 > Install the custom SRCBOX cube model into your game before spawning it from SourceBox.
-> For Portal 2, Left 4 Dead 2 and legacy CS:GO, extract `models` and `materials` into `portal2`, `left4dead2` or `csgo`, respectively. For TF2, CS:S, Alien Swarm and Portal: Revolution, place the files in `custom/srcbox` inside the game folder.
+> For Portal 2, Left 4 Dead 2 and legacy CS:GO, extract `models` and `materials` into `portal2`, `left4dead2` or `csgo`, respectively. For TF2, CS:S, Alien Swarm and Portal: Revolution, place the files in `custom/srcbox` inside the game folder. For Half-Life 2 and its episodes, place them in `hl2/custom/srcbox` (Episode One, Episode Two and Lost Coast all read it). For Portal, use `portal/custom/srcbox`. Restart the game after installing the model.
 > 
 > You can download it [here!](https://github.com/Kiverix/srcbox.mdl/releases)
 
